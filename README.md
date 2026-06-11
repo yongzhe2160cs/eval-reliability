@@ -125,6 +125,37 @@ The seed is fixed for reproducibility, not mined: across 40 seeds the unpaired
 test misses at least one real effect in ~90% of runs, and ~5% of null tasks
 per run clear uncorrected significance — exactly what α predicts.
 
+## Run it on your own files
+
+`examples/compare_runs.py` is the reusable entry point — point it at any two
+per-sample score files for the same task:
+
+```bash
+python examples/compare_runs.py                      # bundled sample data (lm-eval-shaped)
+python examples/compare_runs.py A.jsonl B.jsonl --metric acc            # lm-eval --log_samples
+python examples/compare_runs.py a.eval b.eval --format inspect          # Inspect AI logs
+python examples/compare_runs.py a.csv  b.csv  --format raw              # plain id,score files
+python examples/compare_runs.py A.jsonl B.jsonl --n-trials 25 \
+       --trial-deltas "0.02,-0.01,..."               # best-of-N selection correction
+```
+
+On the bundled sample pair (400 samples, a real +5.5-point effect):
+
+```text
+== samples_gsm8k_modelA vs samples_gsm8k_modelB ==
+  n=400  mean A=0.6325  mean B=0.5775  delta=+0.0550
+  paired 95% CI [+0.0207, +0.0893]  p=0.001657  (paired SE 0.0175)
+  BCa bootstrap CI [+0.0225, +0.0900]
+  standardized delta=0.157  P(real)=0.999
+  min detectable delta at n=400: 0.0490
+  verdict: REAL at alpha=0.05: delta +0.0550
+```
+
+If you claim a best-of-N selection correction without supplying the other
+trials' deltas, the verdict says so explicitly ("UNCORRECTED for selection")
+rather than silently pretending — the library refuses to guess the trial
+variance.
+
 ## What's in the box
 
 | API | What it gives you |
@@ -166,7 +197,7 @@ same author, not invented here:
   skew/kurtosis correction) and the normal inverse-CDF, here adapted from
   return series to standardized score deltas.
 
-This package's own 39-test suite re-asserts the same reference numbers: the
+This package's own 40-test suite re-asserts the same reference numbers: the
 hand-computed paired case (δ=0.75, SE=0.25, p=2Φ(−3)), the Holm/BH reference
 p-sets, the textbook power n=32, BCa-vs-normal agreement on symmetric data,
 BCa tail-percentile coverage, and DSR ≤ PSR monotonicity.
@@ -180,9 +211,19 @@ and red flags are heuristics to investigate, not verdicts.
 
 ```bash
 uv venv && uv pip install -e ".[dev]"
-pytest -q                              # 39 tests
+pytest -q                              # 40 tests
 ruff check . && ruff format --check .
 python examples/demo.py
+```
+
+### Publishing
+
+The package is PyPI-ready (`python -m build` produces a wheel + sdist that
+pass `twine check`; the name `deltagate` was available at the time of
+writing). Publishing requires the maintainer's PyPI token:
+
+```bash
+python -m build && twine upload dist/*
 ```
 
 MIT license.

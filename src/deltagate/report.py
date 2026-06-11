@@ -69,14 +69,30 @@ class ComparisonReport:
         """True when |observed delta| is below the minimum detectable delta."""
         return abs(self.delta) < self.min_detectable
 
+    @property
+    def deflation_applied(self) -> bool:
+        """True when a best-of-N selection correction was actually computed.
+
+        ``n_trials > 1`` alone is not enough: without the trial deltas/variance
+        the deflated probability is NaN (we refuse to guess), and the verdict
+        must not claim selection survival it never tested.
+        """
+        return self.n_trials > 1 and self.deflated is not None and bool(np.isfinite(self.deflated))
+
     def verdict(self) -> str:
         """One-line plain-English verdict."""
         if any(f.name == "identical_runs" for f in self.flags):
             return "INVALID: the two runs are identical — nothing to compare"
         if self.significant:
-            qualifier = (
-                f" (survives best-of-{self.n_trials} selection)" if self.n_trials > 1 else ""
-            )
+            if self.deflation_applied:
+                qualifier = f" (survives best-of-{self.n_trials} selection)"
+            elif self.n_trials > 1:
+                qualifier = (
+                    f" — WARNING: best-of-{self.n_trials} correction requested but "
+                    "trial deltas were not supplied, so this is UNCORRECTED for selection"
+                )
+            else:
+                qualifier = ""
             return f"REAL at alpha={self.alpha:g}: delta {self.delta:+.4f}{qualifier}"
         if self.underpowered:
             return (

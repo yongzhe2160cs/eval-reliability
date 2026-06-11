@@ -161,3 +161,21 @@ def test_lm_eval_harness_adapter_and_compare_runs(tmp_path):
     report = compare_runs(adapter, paths[0], paths[1], name="demo", n_boot=500)
     assert report.n == 400
     assert report.delta == pytest.approx(0.1, abs=0.08)
+
+
+def test_verdict_warns_when_deflation_requested_but_impossible():
+    # n_trials > 1 without trial deltas: the correction is NaN (no guessing),
+    # and the verdict must NOT claim "survives best-of-N selection".
+    a, b = _runs(delta=0.06, seed=21)
+    report = evaluate_comparison(a, b, n_boot=500, n_trials=25)  # no trial_deltas
+    assert not report.deflation_applied
+    assert "survives" not in report.verdict()
+    if report.significant:
+        assert "UNCORRECTED for selection" in report.verdict()
+
+    # With trial deltas supplied the correction is real and may claim survival.
+    trials = list(np.random.default_rng(0).normal(0.0, 0.03, 25))
+    corrected = evaluate_comparison(a, b, n_boot=500, n_trials=25, trial_deltas=trials)
+    assert corrected.deflation_applied
+    if corrected.significant:
+        assert "survives best-of-25" in corrected.verdict()
