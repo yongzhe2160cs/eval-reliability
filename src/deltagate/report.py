@@ -75,7 +75,7 @@ class ComparisonReport:
             return "INVALID: the two runs are identical — nothing to compare"
         if self.significant:
             qualifier = (
-                " (survives best-of-%d selection)" % self.n_trials if self.n_trials > 1 else ""
+                f" (survives best-of-{self.n_trials} selection)" if self.n_trials > 1 else ""
             )
             return f"REAL at alpha={self.alpha:g}: delta {self.delta:+.4f}{qualifier}"
         if self.underpowered:
