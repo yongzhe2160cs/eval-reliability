@@ -36,9 +36,18 @@ from deltagate import reliability_report
 from deltagate.adapters import LMEvalHarnessAdapter
 
 TASKS = [
-    "math_word_problems", "code_completion", "commonsense_qa", "reading_comp",
-    "logical_deduction", "translation_fr", "summarization", "fact_recall",
-    "arithmetic_multistep", "instruction_following", "table_qa", "common_idioms",
+    "math_word_problems",
+    "code_completion",
+    "commonsense_qa",
+    "reading_comp",
+    "logical_deduction",
+    "translation_fr",
+    "summarization",
+    "fact_recall",
+    "arithmetic_multistep",
+    "instruction_following",
+    "table_qa",
+    "common_idioms",
 ]
 REAL_EFFECTS = {"math_word_problems": 0.05, "code_completion": 0.05}  # ground truth
 N_SAMPLES = 500
@@ -71,9 +80,16 @@ def synthesize_harness_files(outdir: Path) -> dict[str, tuple[Path, Path]]:
         for path, scores in ((path_a, a), (path_b, b)):
             with path.open("w") as fh:
                 for doc_id in range(N_SAMPLES):
-                    fh.write(json.dumps({
-                        "doc_id": doc_id, "acc": float(scores[doc_id]), "target": "...",
-                    }) + "\n")
+                    fh.write(
+                        json.dumps(
+                            {
+                                "doc_id": doc_id,
+                                "acc": float(scores[doc_id]),
+                                "target": "...",
+                            }
+                        )
+                        + "\n"
+                    )
         files[task] = (path_a, path_b)
     return files
 
@@ -99,9 +115,13 @@ def main() -> None:
         print(f"  'A beats B' on {len(wins)}/12 tasks: {wins}\n")
 
         print("reading 2 — unpaired t-test (the textbook test, WRONG for shared samples):")
-        arrays = {t: (np.array(sorted(a.items()))[:, 1].astype(float),
-                      np.array(sorted(b.items()))[:, 1].astype(float))
-                  for t, (a, b) in suite.items()}
+        arrays = {
+            t: (
+                np.array(sorted(a.items()))[:, 1].astype(float),
+                np.array(sorted(b.items()))[:, 1].astype(float),
+            )
+            for t, (a, b) in suite.items()
+        }
         unpaired_hits = [t for t, (a, b) in arrays.items() if abs(unpaired_z(a, b)) > 1.96]
         missed = sorted(set(REAL_EFFECTS) - set(unpaired_hits))
         print(f"  'significant' on {len(unpaired_hits)}/12 tasks: {unpaired_hits}")
