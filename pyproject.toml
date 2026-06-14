@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "deltagate"
-version = "0.1.0"
+version = "0.1.1"
 description = "Statistical validation for LLM/ML eval comparisons: paired delta CIs, multiple-testing correction, deflated significance, power analysis, and noise diagnostics. Most reported eval deltas are noise — this gates them."
 readme = "README.md"
 license = { text = "MIT" }

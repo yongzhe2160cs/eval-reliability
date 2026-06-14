@@ -31,7 +31,7 @@ from .paired import align_paired, paired_delta
 from .power import min_samples_for_delta, power_for_samples
 from .report import ComparisonReport, SuiteReport, evaluate_comparison, reliability_report
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "__version__",
