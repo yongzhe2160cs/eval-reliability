@@ -28,6 +28,29 @@ __all__ = ["paired_delta", "align_paired"]
 Alternative = Literal["two-sided", "greater", "less"]
 
 
+def _clustered_diff_stderr(diffs: np.ndarray, labels: np.ndarray) -> float:
+    """Cluster-robust standard error of the mean per-sample *difference*.
+
+    Same finite-cluster-corrected estimator as
+    :func:`deltagate.variance_components`, but applied to the differences
+    ``d_i`` rather than a single model's scores — this is the quantity that
+    becomes wrong when epochs/templates induce within-cluster correlation in the
+    delta. Returns 0.0 when there are fewer than two clusters (SE undefined).
+    """
+    n = len(diffs)
+    unique = np.unique(labels)
+    c = len(unique)
+    if c < 2:
+        return 0.0
+    mean = float(diffs.mean())
+    clustered_var = 0.0
+    for label in unique:
+        e = diffs[labels == label] - mean
+        s = float(e.sum())
+        clustered_var += s * s  # sum_i sum_j e_i e_j within the cluster
+    return float(np.sqrt(clustered_var * c / (c - 1)) / n)
+
+
 def _p_value(z_stat: float, alternative: Alternative) -> float:
     if alternative == "two-sided":
         return two_sided_p(z_stat)
@@ -45,6 +68,7 @@ def paired_delta(
     scores_b: Sequence[float],
     level: float = 0.95,
     alternative: Alternative = "two-sided",
+    clusters: Sequence[object] | None = None,
 ) -> dict[str, float]:
     """Paired CI + significance test for a per-sample score delta.
 
@@ -60,10 +84,19 @@ def paired_delta(
         alternative: Alternative hypothesis for ``p_value``: ``"two-sided"``
             (default), ``"greater"`` (A beats B), or ``"less"``. The interval
             is always the two-sided ``level`` interval.
+        clusters: Optional per-pair cluster labels (e.g. template, document, or
+            question group). When given, the standard error — and therefore the
+            CI and p-value — is the **cluster-robust** SE of the mean
+            *difference*, which accounts for within-cluster correlation in the
+            delta that the i.i.d. SE ignores. The returned mapping then also
+            carries ``stderr_iid`` (the uncorrected SE) and ``design_effect``
+            (``(stderr_clustered / stderr_iid) ** 2``: >1 means effectively
+            fewer independent pairs than ``n``).
 
     Returns:
         Mapping with ``delta`` (mean A − B), ``stderr`` (paired SE),
-        ``lower``/``upper`` (CI bounds), ``p_value``, and ``n`` (pairs).
+        ``lower``/``upper`` (CI bounds), ``p_value``, and ``n`` (pairs). With
+        ``clusters`` set it also includes ``stderr_iid`` and ``design_effect``.
     """
     if not 0.0 < level < 1.0:
         raise ValueError(f"level must be in the open interval (0, 1), got {level}")
@@ -72,6 +105,10 @@ def paired_delta(
             "paired_delta requires aligned, equal-length score vectors "
             f"(got {len(scores_a)} and {len(scores_b)}); align by sample id first"
         )
+    if clusters is not None and len(clusters) != len(scores_a):
+        raise ValueError(
+            f"clusters must have one label per pair (got {len(clusters)} for {len(scores_a)} pairs)"
+        )
 
     diffs = np.asarray(scores_a, dtype=float) - np.asarray(scores_b, dtype=float)
     n = len(diffs)
@@ -79,7 +116,7 @@ def paired_delta(
 
     if n < 2:
         # SE (and thus interval/test) undefined for < 2 pairs: collapse to point.
-        return {
+        out = {
             "delta": delta,
             "stderr": 0.0,
             "lower": delta,
@@ -87,15 +124,24 @@ def paired_delta(
             "p_value": 1.0,
             "n": float(n),
         }
+        if clusters is not None:
+            out["stderr_iid"] = 0.0
+            out["design_effect"] = 0.0
+        return out
 
-    se = float(np.std(diffs, ddof=1) / np.sqrt(n))
+    se_iid = float(np.std(diffs, ddof=1) / np.sqrt(n))
+    if clusters is not None:
+        se = _clustered_diff_stderr(diffs, np.asarray(clusters))
+        design_effect = (se / se_iid) ** 2 if se_iid > 0 else 0.0
+    else:
+        se = se_iid
     z = norm_ppf(1.0 - (1.0 - level) / 2.0)
 
     if se == 0.0:
         # All differences identical: zero observed noise. Point interval; the
         # test is degenerate (zero delta -> not significant, constant nonzero
         # delta -> "infinitely" significant).
-        return {
+        out = {
             "delta": delta,
             "stderr": 0.0,
             "lower": delta,
@@ -103,9 +149,13 @@ def paired_delta(
             "p_value": 1.0 if delta == 0.0 else 0.0,
             "n": float(n),
         }
+        if clusters is not None:
+            out["stderr_iid"] = se_iid
+            out["design_effect"] = design_effect
+        return out
 
     z_stat = delta / se
-    return {
+    out = {
         "delta": delta,
         "stderr": se,
         "lower": float(delta - z * se),
@@ -113,6 +163,10 @@ def paired_delta(
         "p_value": _p_value(z_stat, alternative),
         "n": float(n),
     }
+    if clusters is not None:
+        out["stderr_iid"] = se_iid
+        out["design_effect"] = design_effect
+    return out
 
 
 def align_paired(

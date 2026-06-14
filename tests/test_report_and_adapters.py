@@ -141,6 +141,45 @@ def test_inspect_log_adapter_json_and_eval_zip(tmp_path):
         InspectLogAdapter(scorer="nope").load(json_path)
 
 
+def test_inspect_adapter_aggregates_epochs_to_one_per_sample(tmp_path):
+    # Two epochs per sample must collapse to ONE per-sample score (mean) before
+    # pairing — not be treated as independent pseudo-samples. Regression for the
+    # multi-epoch paired-SE leak (ipfloater point 1).
+    log = {
+        "samples": [
+            {"id": "q1", "epoch": 1, "scores": {"m": {"value": "C"}}},
+            {"id": "q1", "epoch": 2, "scores": {"m": {"value": "I"}}},  # q1 -> mean 0.5
+            {"id": "q2", "epoch": 1, "scores": {"m": {"value": "C"}}},
+            {"id": "q2", "epoch": 2, "scores": {"m": {"value": "C"}}},  # q2 -> mean 1.0
+        ]
+    }
+    path = tmp_path / "log.json"
+    path.write_text(json.dumps(log))
+
+    scores = InspectLogAdapter(scorer="m").load(path)
+    assert scores == {"q1": 0.5, "q2": 1.0}  # one key per sample, epoch-averaged
+    assert all(not isinstance(k, tuple) for k in scores)  # no (id, epoch) pseudo-samples
+
+    # "first" reduction keeps the first epoch instead of averaging.
+    first = InspectLogAdapter(scorer="m", epoch_reduction="first").load(path)
+    assert first == {"q1": 1.0, "q2": 1.0}
+
+    # A genuine duplicate (same id AND epoch) is still an error.
+    dup = {
+        "samples": [
+            {"id": "q1", "epoch": 1, "scores": {"m": {"value": "C"}}},
+            {"id": "q1", "epoch": 1, "scores": {"m": {"value": "I"}}},
+        ]
+    }
+    dup_path = tmp_path / "dup.json"
+    dup_path.write_text(json.dumps(dup))
+    with pytest.raises(ValueError):
+        InspectLogAdapter(scorer="m").load(dup_path)
+
+    with pytest.raises(ValueError):
+        InspectLogAdapter(epoch_reduction="median")
+
+
 def test_lm_eval_harness_adapter_and_compare_runs(tmp_path):
     rng = np.random.default_rng(5)
     paths = []

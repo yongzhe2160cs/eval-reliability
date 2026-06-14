@@ -64,6 +64,50 @@ def test_constant_nonzero_diff_degenerate():
     assert r["p_value"] == 0.0  # constant nonzero shift: zero observed noise
 
 
+def test_clustered_delta_se_inflates_with_within_cluster_correlation():
+    # Two clusters of 4 pairs. Within each cluster the per-sample differences are
+    # identical (perfect positive within-cluster correlation), so the effective
+    # sample size is ~2 clusters, not 8 pairs: the clustered SE must exceed the
+    # i.i.d. SE and the design effect must be > 1.
+    diffs_by_cluster = {"t1": [0.2, 0.2, 0.2, 0.2], "t2": [-0.1, -0.1, -0.1, -0.1]}
+    a, b, clusters = [], [], []
+    for label, ds in diffs_by_cluster.items():
+        for d in ds:
+            a.append(d)
+            b.append(0.0)
+            clusters.append(label)
+
+    iid = paired_delta(a, b)
+    clustered = paired_delta(a, b, clusters=clusters)
+    assert clustered["delta"] == pytest.approx(iid["delta"])
+    assert clustered["stderr_iid"] == pytest.approx(iid["stderr"])
+    assert clustered["stderr"] > clustered["stderr_iid"]
+    assert clustered["design_effect"] > 1.0
+    # The CI is correspondingly wider when clustering is accounted for.
+    assert (clustered["upper"] - clustered["lower"]) > (iid["upper"] - iid["lower"])
+
+
+def test_clustered_delta_matches_diagnostics_estimator():
+    # paired_delta(clusters=...) on the diffs must equal variance_components'
+    # clustered estimator applied to those same diffs (consistency across modules).
+    from deltagate import variance_components
+
+    rng = np.random.default_rng(11)
+    n = 60
+    labels = [f"g{i % 6}" for i in range(n)]
+    a = list(rng.normal(0, 1, n))
+    b = list(rng.normal(0, 1, n))
+    diffs = [ai - bi for ai, bi in zip(a, b, strict=True)]
+    r = paired_delta(a, b, clusters=labels)
+    vc = variance_components(diffs, clusters=labels)
+    assert r["stderr"] == pytest.approx(vc["stderr_clustered"])
+
+
+def test_clustered_requires_one_label_per_pair():
+    with pytest.raises(ValueError):
+        paired_delta([1.0, 0.0, 1.0], [0.0, 0.0, 0.0], clusters=["a", "b"])
+
+
 def test_align_paired_orders_by_id_and_validates():
     a = {"s2": 1.0, "s1": 0.0}
     b = {"s1": 0.5, "s2": 0.75}

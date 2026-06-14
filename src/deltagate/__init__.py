@@ -25,6 +25,7 @@ from .deflation import (
     standardized_delta,
 )
 from .diagnostics import RedFlag, minimum_detectable_delta, red_flags, variance_components
+from .mcnemar import McNemarResult, is_binary, mcnemar_from_scores, mcnemar_test
 from .multiplicity import MultipleComparison, benjamini_hochberg, holm_bonferroni
 from .paired import align_paired, paired_delta
 from .power import min_samples_for_delta, power_for_samples
@@ -58,6 +59,11 @@ __all__ = [
     "minimum_detectable_delta",
     "red_flags",
     "RedFlag",
+    # mcnemar (binary single-shot)
+    "mcnemar_test",
+    "mcnemar_from_scores",
+    "McNemarResult",
+    "is_binary",
     # report
     "evaluate_comparison",
     "reliability_report",
